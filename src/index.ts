@@ -187,7 +187,9 @@ const DEFAULT_CONFIG: AlertConfig = {
 }
 
 // `[!TYPE]` alone on the first line, or followed by whitespace and a custom title.
-const MARKER_LINE = /^\[!(?<type>[A-Z]+)\](?:[ \t]+(?<title>[^\n]*))?(?:\n|$)/u
+// marked keeps the whitespace between `>` and the marker beyond the first space,
+// which Markdown strips from the start of a paragraph.
+const MARKER_LINE = /^[ \t]*\[!(?<type>[A-Z]+)\](?:[ \t]+(?<title>[^\n]*))?(?:\n|$)/u
 
 function mergeTags(
   base: AlertConfig['tags'],

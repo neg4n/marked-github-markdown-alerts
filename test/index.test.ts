@@ -46,6 +46,28 @@ describe('alert types', () => {
   it('recognizes the marker after blank quoted lines', () => {
     expect(render('>\n> [!TIP]\n> Body')).toBe(render('> [!TIP]\n> Body'))
   })
+
+  it.each([
+    ['no space', '>[!NOTE]\n> x'],
+    ['two spaces', '>  [!NOTE]\n> x'],
+    ['three spaces', '>   [!NOTE]\n> x'],
+    ['four spaces', '>    [!NOTE]\n> x'],
+    ['a tab', '>\t[!NOTE]\n> x'],
+  ])('recognizes the marker with %s between > and the marker', (_description, markdown) => {
+    expect(render(markdown)).toBe(
+      '<div class="markdown-alert markdown-alert-note">' +
+        '<div class="markdown-alert-title"><span class="markdown-alert-icon"></span>Note</div>' +
+        '<div class="markdown-alert-content"><p>x</p>\n</div>' +
+        '</div>\n'
+    )
+  })
+
+  it('reads the custom title of an indented marker', () => {
+    expect(render('>   [!WARNING] Breaking changes\n> x')).toContain(
+      '<div class="markdown-alert-title"><span class="markdown-alert-icon"></span>Breaking changes</div>' +
+        '<div class="markdown-alert-content"><p>x</p>\n</div>'
+    )
+  })
 })
 
 describe('custom titles', () => {
@@ -155,6 +177,7 @@ describe('blockquotes that are not alerts', () => {
     ['a marker after another block', '> # Heading\n>\n> [!NOTE]\n> Body'],
     ['a marker followed by text without a space', '> [!NOTE]Title\n> Body'],
     ['a marker in indented code', '>     [!NOTE]\n>     Body'],
+    ['a marker indented by five spaces', '>     [!NOTE]\n> x'],
     ['an empty blockquote', '>'],
     ['markup that continues from the marker line', '> [!NOTE] *starts here\n> ends here*'],
   ])('leaves %s unchanged', (_description, markdown) => {

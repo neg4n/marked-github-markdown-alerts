@@ -157,7 +157,8 @@ interface GitHubAlertToken {
   type: typeof ALERT_TOKEN_TYPE
   raw: string
   kind: AlertKind
-  title: string
+  /** Inline tokens of the custom title. Empty when the alert uses its default title. */
+  titleTokens: Token[]
   /** The blockquote's block tokens without the marker line. */
   tokens: Token[]
 }
@@ -186,10 +187,13 @@ const DEFAULT_CONFIG: AlertConfig = {
   },
 }
 
-// `[!TYPE]` alone on the first line, or followed by whitespace and a custom title.
+// `[!TYPE]` at the start of the first line, followed by whitespace or the end of the line.
 // marked keeps the whitespace between `>` and the marker beyond the first space,
 // which Markdown strips from the start of a paragraph.
-const MARKER_LINE = /^[ \t]*\[!(?<type>[A-Z]+)\](?:[ \t]+(?<title>[^\n]*))?(?:\n|$)/u
+const MARKER_LINE = /^[ \t]*\[!(?<type>[A-Z]+)\](?=[ \t\n]|$)/u
+
+// The marker with the whitespace around it, at the start of the first inline token.
+const MARKER_PREFIX = /^[ \t]*\[![A-Z]+\][ \t]*/u
 
 function mergeTags(
   base: AlertConfig['tags'],
@@ -226,31 +230,74 @@ function mergeConfig(
   }
 }
 
+function firstLine(value: string): string {
+  return value.replace(/\n[\s\S]*/u, '')
+}
+
 function afterFirstLine(value: string): string {
-  return value.slice(value.indexOf('\n') + 1)
+  return value.replace(/^[^\n]*\n?/u, '')
 }
 
 /**
- * Removes the marker line from a paragraph's inline tokens. Returns `undefined`
- * when markup that starts on the marker line continues on the next line, because
- * the line cannot be cut out of that markup.
+ * Cuts a paragraph's inline tokens at the end of the first line. Returns
+ * `undefined` when markup that starts on the first line continues on the next
+ * line, because the line cannot be cut out of that markup.
  */
-function dropMarkerLine(tokens: Token[]): Token[] | undefined {
+function cutFirstLine(tokens: Token[]): { line: Token[]; rest: Token[] } | undefined {
   for (const [index, token] of tokens.entries()) {
     if (!token.raw.includes('\n')) {
       continue
     }
+    const before = tokens.slice(0, index)
     const after = tokens.slice(index + 1)
     if (token.type === 'br') {
-      return after
+      return { line: before, rest: after }
     }
     if (token.type === 'text') {
-      const rest = { ...token, raw: afterFirstLine(token.raw), text: afterFirstLine(token.text) }
-      return rest.raw === '' ? after : [rest, ...after]
+      // Older marked versions store `text` HTML-escaped, so `raw` and `text` can
+      // differ in length. Each is cut on its own; escaping keeps newlines.
+      const head = { ...token, raw: firstLine(token.raw), text: firstLine(token.text) }
+      const tail = { ...token, raw: afterFirstLine(token.raw), text: afterFirstLine(token.text) }
+      return { line: [...before, head], rest: tail.raw === '' ? after : [tail, ...after] }
     }
     return undefined
   }
-  return []
+  return { line: tokens, rest: [] }
+}
+
+/**
+ * Splits the inline tokens of a paragraph that starts with the marker into the
+ * custom title (the rest of the marker line) and the body (the lines after it).
+ * Returns `undefined` when the paragraph cannot be an alert: the marker is not
+ * at the start of a text token, or markup crosses the end of the marker line.
+ */
+function splitMarkerLine(
+  tokens: Token[]
+): { titleTokens: Token[]; bodyTokens: Token[] } | undefined {
+  const lines = cutFirstLine(tokens)
+  if (!lines) {
+    return undefined
+  }
+  const [first, ...others] = lines.line
+  if (first?.type !== 'text' || !MARKER_PREFIX.test(first.raw)) {
+    return undefined
+  }
+  const line = [
+    {
+      ...first,
+      raw: first.raw.replace(MARKER_PREFIX, ''),
+      text: first.text.replace(MARKER_PREFIX, ''),
+    },
+    ...others,
+  ]
+  const titleTokens = line
+    .map((token, index) =>
+      index === line.length - 1 && token.type === 'text'
+        ? { ...token, raw: token.raw.trimEnd(), text: token.text.trimEnd() }
+        : token
+    )
+    .filter(token => token.type !== 'text' || token.raw !== '')
+  return { titleTokens, bodyTokens: lines.rest }
 }
 
 function parseAlert({
@@ -267,23 +314,20 @@ function parseAlert({
   }
   const marker = MARKER_LINE.exec(paragraph.raw)
   const kind = ALERT_KINDS.find(alertKind => alertKind.toUpperCase() === marker?.groups?.['type'])
-  if (!(marker && kind)) {
-    return undefined
-  }
-  const inline = dropMarkerLine(paragraph.tokens)
-  if (!inline) {
+  const split = kind && splitMarkerLine(paragraph.tokens)
+  if (!(kind && split)) {
     return undefined
   }
   const rest = afterFirstLine(paragraph.raw)
   const remainder: Token[] =
-    inline.length > 0
-      ? [{ ...paragraph, raw: rest, text: rest.replace(/\n$/u, ''), tokens: inline }]
+    split.bodyTokens.length > 0
+      ? [{ ...paragraph, raw: rest, text: rest.replace(/\n$/u, ''), tokens: split.bodyTokens }]
       : []
   return {
     type: ALERT_TOKEN_TYPE,
     raw,
     kind,
-    title: marker.groups?.['title']?.trim() || DEFAULT_TITLES[kind],
+    titleTokens: split.titleTokens,
     tokens: [...remainder, ...blocks.slice(start + 1)],
   }
 }
@@ -291,11 +335,11 @@ function parseAlert({
 /** Reads an alert token back from the loosely typed token that marked passes to renderers. */
 function readAlertToken(token: Tokens.Generic): GitHubAlertToken | undefined {
   const kind = ALERT_KINDS.find(alertKind => alertKind === token['kind'])
-  const title: unknown = token['title']
-  if (kind === undefined || typeof title !== 'string' || token.tokens === undefined) {
+  const titleTokens: unknown = token['titleTokens']
+  if (kind === undefined || !Array.isArray(titleTokens) || token.tokens === undefined) {
     return undefined
   }
-  return { type: ALERT_TOKEN_TYPE, raw: token.raw, kind, title, tokens: token.tokens }
+  return { type: ALERT_TOKEN_TYPE, raw: token.raw, kind, titleTokens, tokens: token.tokens }
 }
 
 function escapeHtml(value: string): string {
@@ -309,12 +353,12 @@ function escapeHtml(value: string): string {
 
 function renderAlert({
   kind,
-  title,
+  titleHtml,
   config,
   contentHtml,
 }: {
   kind: AlertKind
-  title: string
+  titleHtml: string
   config: AlertConfig
   contentHtml: string
 }): string {
@@ -324,7 +368,7 @@ function renderAlert({
     `<${tags.container} class="${escapeHtml(containerClass)}">` +
     `<${tags.title} class="${escapeHtml(classNames.title)}">` +
     `<${tags.icon} class="${escapeHtml(classNames.icon)}">${iconElementHtml}</${tags.icon}>` +
-    `${escapeHtml(title)}</${tags.title}>` +
+    `${titleHtml}</${tags.title}>` +
     `<${tags.content} class="${escapeHtml(classNames.content)}">${contentHtml}</${tags.content}>` +
     `</${tags.container}>\n`
   )
@@ -349,6 +393,7 @@ export function markedGitHubAlerts(options: MarkedGitHubAlertsOptions = {}): Mar
     extensions: [
       {
         name: ALERT_TOKEN_TYPE,
+        childTokens: ['titleTokens', 'tokens'],
         renderer(token) {
           const alert = readAlertToken(token)
           if (!alert) {
@@ -356,7 +401,10 @@ export function markedGitHubAlerts(options: MarkedGitHubAlertsOptions = {}): Mar
           }
           return renderAlert({
             kind: alert.kind,
-            title: alert.title,
+            titleHtml:
+              alert.titleTokens.length > 0
+                ? this.parser.parseInline(alert.titleTokens)
+                : DEFAULT_TITLES[alert.kind],
             config: mergeConfig(baseConfig, options.alerts?.[alert.kind]),
             contentHtml: this.parser.parse(alert.tokens),
           })

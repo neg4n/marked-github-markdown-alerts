@@ -18,6 +18,15 @@ function renderWithoutAlerts(markdown: string): string {
   return new Marked().parse(markdown, { async: false })
 }
 
+/** An extension that uppercases inline code through `walkTokens`. */
+const shoutCode: MarkedExtension = {
+  walkTokens(token) {
+    if (token.type === 'codespan') {
+      token.text = token.text.toUpperCase()
+    }
+  },
+}
+
 describe('alert types', () => {
   it.each([
     ['NOTE', 'note', 'Note'],
@@ -88,19 +97,61 @@ describe('custom titles', () => {
 
   it('trims the title and falls back to the type name when only whitespace follows the marker', () => {
     expect(render('> [!NOTE]   Spaced title   \n> Body')).toContain('</span>Spaced title</div>')
+    expect(render('> [!NOTE] Spaced title \n> Body')).toContain('</span>Spaced title</div>')
     expect(render('> [!NOTE]   \n> Body')).toContain('</span>Note</div>')
+    expect(render('> [!NOTE] \n> Body')).toContain('</span>Note</div>')
   })
 
-  it('renders the title as plain text and leaves markup in it unrendered', () => {
-    const html = render('> [!NOTE] Use *care* with `rm`\n> Body')
-
-    expect(html).toContain('</span>Use *care* with `rm`</div>')
-    expect(html).toContain('<div class="markdown-alert-content"><p>Body</p>\n</div>')
+  it('renders inline Markdown in the title', () => {
+    expect(render('> [!NOTE] Use `npm ci` and **bold**\n> body')).toBe(
+      '<div class="markdown-alert markdown-alert-note">' +
+        '<div class="markdown-alert-title"><span class="markdown-alert-icon"></span>' +
+        'Use <code>npm ci</code> and <strong>bold</strong></div>' +
+        '<div class="markdown-alert-content"><p>body</p>\n</div>' +
+        '</div>\n'
+    )
   })
 
-  it('escapes HTML in the title', () => {
-    expect(render(`> [!CAUTION] <img src=x onerror="alert('x')"> & more\n> Body`)).toContain(
-      '</span>&lt;img src=x onerror=&quot;alert(&#39;x&#39;)&quot;&gt; &amp; more</div>'
+  it('renders a link in the title', () => {
+    expect(render('> [!NOTE] See [docs](https://e.x)\n> x')).toContain(
+      '</span>See <a href="https://e.x">docs</a></div>'
+    )
+  })
+
+  it('drops the whitespace after markup that ends the title', () => {
+    expect(render('> [!NOTE] Use `ci` \n> body')).toContain(
+      '</span>Use <code>ci</code></div><div class="markdown-alert-content"><p>body</p>\n</div>'
+    )
+    expect(render('> [!NOTE] **Bold**  \n> body')).toContain(
+      '</span><strong>Bold</strong></div><div class="markdown-alert-content"><p>body</p>\n</div>'
+    )
+  })
+
+  it('escapes a bare ampersand in the title and keeps an entity', () => {
+    expect(render('> [!NOTE] Fish & chips\n> x')).toContain('</span>Fish &amp; chips</div>')
+    expect(render('> [!NOTE] A &copy; B')).toContain('</span>A &copy; B</div>')
+  })
+
+  it('renders HTML in the title as marked renders it in a paragraph', () => {
+    const title = `<img src=x onerror="alert('x')"> & more`
+    const paragraph = renderWithoutAlerts(title)
+    const inlineHtml = paragraph.slice('<p>'.length, -'</p>\n'.length)
+
+    expect(render(`> [!CAUTION] ${title}\n> Body`)).toContain(`</span>${inlineHtml}</div>`)
+  })
+
+  it('ends the title at a hard line break', () => {
+    expect(render('> [!NOTE] Title  \n> body')).toContain(
+      '</span>Title</div><div class="markdown-alert-content"><p>body</p>\n</div>'
+    )
+  })
+
+  it('renders an alert with only a custom title as an empty content element', () => {
+    expect(render('> [!NOTE] Only title')).toBe(
+      '<div class="markdown-alert markdown-alert-note">' +
+        '<div class="markdown-alert-title"><span class="markdown-alert-icon"></span>Only title</div>' +
+        '<div class="markdown-alert-content"></div>' +
+        '</div>\n'
     )
   })
 
@@ -109,6 +160,27 @@ describe('custom titles', () => {
 
     expect(html).toContain('</span>Title</div>')
     expect(html).toContain('<p>Second line\nThird line</p>')
+  })
+
+  it('renders the same title with the breaks option and asynchronously', async () => {
+    const markdown = '> [!NOTE] Use `npm ci` and **bold**\n> body'
+    const title = '</span>Use <code>npm ci</code> and <strong>bold</strong></div>'
+    const asyncHtml = await new Marked({ async: true }).use(markedGitHubAlerts()).parse(markdown)
+
+    expect(render(markdown, {}, { breaks: true })).toContain(title)
+    expect(asyncHtml).toContain(title)
+  })
+
+  it.each([
+    ['before', (marked: Marked) => marked.use(shoutCode).use(markedGitHubAlerts())],
+    ['after', (marked: Marked) => marked.use(markedGitHubAlerts()).use(shoutCode)],
+  ])('lets walkTokens of an extension registered %s it reach the title', (_order, setup) => {
+    const html = setup(new Marked()).parse('> [!NOTE] Run `npm ci`\n> Then `npm test`', {
+      async: false,
+    })
+
+    expect(html).toContain('</span>Run <code>NPM CI</code></div>')
+    expect(html).toContain('<p>Then <code>NPM TEST</code></p>')
   })
 })
 
@@ -176,6 +248,11 @@ describe('blockquotes that are not alerts', () => {
     ['a marker that is not on the first line', '> Intro\n> [!NOTE]\n> Body'],
     ['a marker after another block', '> # Heading\n>\n> [!NOTE]\n> Body'],
     ['a marker followed by text without a space', '> [!NOTE]Title\n> Body'],
+    ['a marker followed by markup without a space', '> [!NOTE]*Title*\n> Body'],
+    [
+      'a marker that a link reference definition turns into a link',
+      '> [!NOTE]\n> Body\n\n[!note]: https://example.com',
+    ],
     ['a marker in indented code', '>     [!NOTE]\n>     Body'],
     ['a marker indented by five spaces', '>     [!NOTE]\n> x'],
     ['an empty blockquote', '>'],

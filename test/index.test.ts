@@ -1,5 +1,5 @@
 import { Marked } from 'marked'
-import type { MarkedExtension, MarkedOptions } from 'marked'
+import type { MarkedExtension, MarkedOptions, Tokens } from 'marked'
 import { describe, expect, it } from 'vitest'
 import defaultExport, { markedGitHubAlerts } from '../src/index'
 import type { MarkedGitHubAlertsOptions } from '../src/index'
@@ -449,27 +449,25 @@ describe('marked integration', () => {
     expect(marked.parse(markdown, { async: false })).toBe(first)
   })
 
-  it('leaves githubAlert tokens from another extension to that extension', () => {
-    const other: MarkedExtension = {
-      extensions: [
-        {
-          name: 'githubAlert',
-          level: 'block',
-          start: source => source.indexOf('!!!'),
-          tokenizer(source) {
-            const match = /^!!!(?<text>[^\n]*)(?:\n|$)/u.exec(source)
-            return match
-              ? { type: 'githubAlert', raw: match[0], text: match.groups?.['text'] }
-              : undefined
-          },
-          renderer: token => `<p class="other">${String(token['text'])}</p>\n`,
-        },
-      ],
-    }
-    const marked = new Marked().use(other).use(markedGitHubAlerts())
+  it('renders nothing for a githubAlert token that is not an alert and renders the rest', () => {
+    const marked = new Marked().use(markedGitHubAlerts())
+    const notAnAlert: Tokens.Generic = { type: 'githubAlert', raw: '!!!x\n', text: 'x' }
+    // marked 6 reads the instance's extensions only when they are passed as options.
+    const after = marked.lexer('After', marked.defaults)
 
-    expect(marked.parse('!!!Other alert\n\n> [!NOTE]\n> Body', { async: false })).toBe(
-      `<p class="other">Other alert</p>\n${render('> [!NOTE]\n> Body')}`
+    expect(marked.parser([notAnAlert, ...after], marked.defaults)).toBe('<p>After</p>\n')
+  })
+
+  it('renders one alert when the extension is registered twice', () => {
+    const marked = new Marked().use(markedGitHubAlerts()).use(markedGitHubAlerts())
+    const markdown = '> [!NOTE] Use `npm ci`\n> Body'
+
+    expect(marked.parse(markdown, { async: false })).toBe(
+      '<div class="markdown-alert markdown-alert-note">' +
+        '<div class="markdown-alert-title"><span class="markdown-alert-icon"></span>' +
+        'Use <code>npm ci</code></div>' +
+        '<div class="markdown-alert-content"><p>Body</p>\n</div>' +
+        '</div>\n'
     )
   })
 

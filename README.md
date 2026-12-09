@@ -5,7 +5,7 @@ Transform GitHub-style markdown alerts into HTML with [marked][marked]
 > **Why this package over [marked-alert][alternative]?**  
 > First of all, the mentioned extension is a great one and has been there for a while. Its design aims at GitHub's look out of the box: it ships GitHub's Octicon icons and renders the markup and class names GitHub uses (`markdown-alert`, `markdown-alert-title`), so a stylesheet written for GitHub's alerts makes them look like they do on github.com. It also lets you add alert types of your own next to the five GitHub ones.
 >
-> On the other hand, [neg4n/marked-github-markdown-alerts](https://github.com/neg4n/marked-github-markdown-alerts) is made for custom implementations. You choose the HTML element and the class name of the container, title, icon and content, set an icon per alert type, and write a custom title right in the Markdown (`> [!NOTE] Custom title`). It's both ESM and CJS compatible, completely unstyled by default (no opinionated GitHub CSS) and renders the same markup as its sibling [remark-github-markdown-alerts][remark-plugin], so one stylesheet styles both.
+> On the other hand, [neg4n/marked-github-markdown-alerts](https://github.com/neg4n/marked-github-markdown-alerts) is made for custom implementations. You choose the HTML element of the container, title, icon and content, each with its own class name, and write a custom title right in the Markdown (`> [!NOTE] Custom title`). It ships no icons and no CSS, and renders the same markup as its sibling [remark-github-markdown-alerts][remark-plugin], so one stylesheet styles both.
 
 ## Features
 
@@ -16,7 +16,7 @@ Transform GitHub-style markdown alerts into HTML with [marked][marked]
 - 🎨 **Unstyled by default** - No opinionated CSS, works with any design system
 - 🔁 **Same markup as [remark-github-markdown-alerts][remark-plugin]** - Switch between marked and unified without touching your CSS
 - 📦 **TypeScript support** - Batteries included with typed HTML tags and more
-- 🪶 **Zero dependencies** - `marked` (6 to 18) is the only peer dependency
+- 🪶 **Zero dependencies** - `marked` (6 to 18) is the only peer dependency, and the package ships both ESM and CJS builds
 
 ## Installation
 
@@ -118,7 +118,7 @@ console.log(marked.parse('> [!NOTE]\n> Alert with a custom SVG icon'))
 > Risks or negative outcomes.
 ```
 
-The marker has to be uppercase and on the first line of the blockquote. Any other blockquote stays a regular `<blockquote>`.
+The marker has to be uppercase and be the first content of the blockquote, with at most one space between `>` and the marker. Any other blockquote stays a regular `<blockquote>`.
 
 ### Custom Titles
 
@@ -130,7 +130,7 @@ The marker has to be uppercase and on the first line of the blockquote. Any othe
 > This version has breaking changes.
 ```
 
-Without a custom title, the title is the alert type: `Note`, `Tip`, `Important`, `Warning` or `Caution`. The title is plain text, so Markdown and HTML in it are shown as written.
+Without a custom title, the title is the alert type: `Note`, `Tip`, `Important`, `Warning` or `Caution`. The title is plain text, so Markdown and HTML in it are shown as written. It has to fit on the marker line: if markup that starts there continues on the next line (`> [!NOTE] *a` followed by `> b*`), the blockquote stays a regular `<blockquote>`.
 
 ## Configuration
 
@@ -258,7 +258,7 @@ With the default configuration, `> [!NOTE]` followed by `> Your content here` re
 </div>
 ```
 
-The elements and class names are the same as the HTML mode output of [remark-github-markdown-alerts][remark-plugin]. The only difference is whitespace: marked puts a newline after each block element, such as `</p>`.
+The alert's elements and class names are the same as the HTML mode output of [remark-github-markdown-alerts][remark-plugin], so one stylesheet styles both. marked renders what is inside the content element and puts a newline after each block element, such as `</p>`.
 
 ### Styling
 
@@ -277,6 +277,11 @@ Nothing is styled by default. A small stylesheet to start from:
   gap: 0.5rem;
   font-weight: 600;
   color: var(--alert-color);
+}
+
+/* The icon element is empty until you set `iconElementHtml`. */
+.markdown-alert-icon:empty {
+  display: none;
 }
 
 .markdown-alert-note { --alert-color: #0969da; }

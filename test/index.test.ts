@@ -427,6 +427,18 @@ describe('marked integration', () => {
     )
   })
 
+  it('renders alerts when the caller runs walkTokens between lexer and parser', () => {
+    const marked = new Marked().use(markedGitHubAlerts())
+    // marked 6 reads the instance's extensions only when they are passed as options.
+    const tokens = marked.lexer('> [!NOTE] Title\n> Body', marked.defaults)
+    const { walkTokens } = marked.defaults
+    if (walkTokens) {
+      marked.walkTokens(tokens, walkTokens)
+    }
+
+    expect(marked.parser(tokens, marked.defaults)).toBe(render('> [!NOTE] Title\n> Body'))
+  })
+
   it('gives the same result when one instance parses again', () => {
     const marked = new Marked().use(markedGitHubAlerts())
     const markdown = '> [!NOTE] Title\n> Body'

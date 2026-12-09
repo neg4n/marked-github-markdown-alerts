@@ -10,7 +10,7 @@ Transform GitHub-style markdown alerts into HTML with [marked][marked]
 ## Features
 
 - 🎯 **GitHub compatibility** - Renders `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, and `[!CAUTION]` alerts
-- 🧩 **Rendered by marked** - Alert content goes through marked, so inline formatting, lists, code blocks and your other marked extensions keep working inside alerts
+- 🧩 **Rendered by marked** - Alert titles and content go through marked, so inline formatting, lists, code blocks and your other marked extensions keep working inside alerts
 - 🛡️ **100% test coverage** - Coverage thresholds fail the test run below 100%
 - 🔧 **Maximum extensibility** - Configure HTML elements, class names, and custom icons per alert type
 - 🎨 **Unstyled by default** - No opinionated CSS, works with any design system
@@ -73,6 +73,25 @@ const marked = new Marked({ async: true, breaks: true }).use(markedGitHubAlerts(
 console.log(await marked.parse('> [!TIP]\n> First line\n> Second line'))
 ```
 
+### With `marked.lexer` and `marked.parser`
+
+marked runs `walkTokens` only inside `parse()`, so `marked.parser(marked.lexer(markdown))` renders alerts as regular blockquotes. Run the extensions' `walkTokens` on the tokens between the two calls:
+
+```ts
+import { marked } from 'marked'
+import { markedGitHubAlerts } from 'marked-github-markdown-alerts'
+
+marked.use(markedGitHubAlerts())
+
+const tokens = marked.lexer('> [!NOTE]\n> Rendered from tokens.')
+const { walkTokens } = marked.defaults
+if (walkTokens) {
+  marked.walkTokens(tokens, walkTokens)
+}
+
+console.log(marked.parser(tokens))
+```
+
 ### With custom icons
 
 ```ts
@@ -97,7 +116,7 @@ console.log(marked.parse('> [!NOTE]\n> Alert with a custom SVG icon'))
 ```
 
 > [!WARNING]
-> `iconElementHtml` is inserted into the output as given. Pass only HTML you trust, never user input. Titles and class names are HTML-escaped.
+> `iconElementHtml` is inserted into the output as given. Pass only HTML you trust, never user input. Class names are HTML-escaped. A custom title is Markdown like the rest of the document, so marked outputs HTML in a title the same way it outputs HTML in a paragraph.
 
 ## Alert Types
 
@@ -118,7 +137,7 @@ console.log(marked.parse('> [!NOTE]\n> Alert with a custom SVG icon'))
 > Risks or negative outcomes.
 ```
 
-The marker has to be uppercase and be the first content of the blockquote, with at most one space between `>` and the marker. Any other blockquote stays a regular `<blockquote>`.
+The marker has to be uppercase and be the first content of the blockquote, with up to four spaces or a tab between `>` and the marker. With five or more spaces, Markdown reads the line as an indented code block. Any other blockquote stays a regular `<blockquote>`.
 
 ### Custom Titles
 
@@ -128,9 +147,12 @@ The marker has to be uppercase and be the first content of the blockquote, with 
 
 > [!WARNING] Breaking Changes
 > This version has breaking changes.
+
+> [!TIP] Run `npm ci` for **reproducible** installs
+> It installs the exact versions from the lockfile.
 ```
 
-Without a custom title, the title is the alert type: `Note`, `Tip`, `Important`, `Warning` or `Caution`. The title is plain text, so Markdown and HTML in it are shown as written. It has to fit on the marker line: if markup that starts there continues on the next line (`> [!NOTE] *a` followed by `> b*`), the blockquote stays a regular `<blockquote>`.
+Without a custom title, the title is the alert type: `Note`, `Tip`, `Important`, `Warning` or `Caution`. A custom title is inline Markdown that marked renders, so the last example's title becomes `Run <code>npm ci</code> for <strong>reproducible</strong> installs`. It has to fit on the marker line: if markup that starts there continues on the next line (`> [!NOTE] *a` followed by `> b*`), the blockquote stays a regular `<blockquote>`.
 
 ## Configuration
 

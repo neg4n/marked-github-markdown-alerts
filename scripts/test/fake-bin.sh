@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fake gh, npm, pnpm and git for scripts/test/release.test.sh. Installed under
+# Fake gh, npm, pnpm, git and curl for scripts/test/release.test.sh. Installed under
 # each of those names on PATH. Every call is appended to "$FAKE/calls" and
 # answers come from files under "$FAKE", so a test sets up state with files
 # and asserts on files. Nothing here touches the network.
@@ -34,13 +34,22 @@ npm)
         echo "npm error 404 Not Found - GET https://registry.npmjs.org/$2 - Not found" >&2
         exit 1 ;;
     access)
-        if [[ "$2" == "list" ]]; then cat "$FAKE/npm/collaborators/$(key "$4")" 2> /dev/null || echo '{}'; fi ;;
+        if [[ "$2" == "list" ]]; then cat "$FAKE/npm/collaborators/$(key "$4")" 2> /dev/null || echo '{}'; fi
+        if [[ "$2" == "set" ]]; then echo "fake npm: 2FA prompt for access set"; fi ;;
     trust)
         if [[ "$2" == "list" ]]; then cat "$FAKE/npm/trust/$(key "$3")" 2> /dev/null; fi ;;
     stage)
         case "$2" in
         list) cat "$FAKE/npm/stage-list" 2> /dev/null || echo '[]' ;;
-        publish) cp package.json "$FAKE/staged-package.json" ;;
+        publish)
+            # Versions listed in "$FAKE/npm/stage-refused" are refused.
+            v=$(jq -r .version package.json)
+            if grep -qx "$v" "$FAKE/npm/stage-refused" 2> /dev/null; then
+                echo "npm error code E403" >&2; exit 1
+            fi
+            cp package.json "$FAKE/staged-package.json" ;;
+        reject) echo "fake npm: 2FA prompt for stage reject" ;;
+        approve) echo "fake npm: 2FA prompt for stage approve" ;;
         esac ;;
     esac ;;
 gh)
@@ -72,6 +81,11 @@ gh)
             for a in "$@"; do [[ "$a" == sha=* ]] && echo "${a#sha=}" > "$FAKE/gh/tags/$(key "$ref")"; done
             exit 0 ;;
         "GET "*/deployment-branch-policies) cat "$FAKE/gh/branch-policies" 2> /dev/null; exit 0 ;;
+        # Stands in for the --jq result: the wait timer in minutes.
+        # Stands in for the --jq result: true when immutable releases are on.
+        "GET "*/immutable-releases) cat "$FAKE/gh/immutable" 2> /dev/null; exit 0 ;;
+        "PUT "*/immutable-releases) [[ -f "$FAKE/gh/immutable-refused" ]] && exit 1; echo true > "$FAKE/gh/immutable"; exit 0 ;;
+        "GET "*/environments/release-followup) cat "$FAKE/gh/followup-timer" 2> /dev/null; exit 0 ;;
         *) cat > /dev/null 2>&1 || true; exit 0 ;;
         esac
     fi ;;
@@ -80,4 +94,8 @@ git)
     case "${1:-}" in log | show) PATH="$BASE_PATH" exec git "$@" ;; esac
     exit 0 ;;
 pnpm) exit 0 ;;
+curl)
+    # Registry documents: "$FAKE/registry/<name>", else npm's 404 body.
+    url="${*: -1}"; name="${url#https://registry.npmjs.org/}"; name="${name//%2f//}"
+    cat "$FAKE/registry/$(key "$name")" 2> /dev/null || echo '{"error":"Not found"}' ;;
 esac

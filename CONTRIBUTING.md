@@ -42,20 +42,24 @@ Commit messages do not drive versions. Conventional commits are still welcome.
    ```bash
    pnpm stage list                 # what is waiting
    pnpm stage download <stage-id>  # optional: inspect the exact tarball
-   pnpm stage approve              # pick interactively; one OTP for the batch
+   scripts/release.sh approve      # approves the version on main, with 2FA
    ```
 
-   The next release run removes the "staged, not live" note from the GitHub release.
+   `scripts/release.sh approve` approves exactly the version in `package.json` on `main`. Use it at least for the first release: until then npm also lists the setup placeholder (`0.0.0-bootstrap.*`), and `pnpm stage approve` would offer it too. Never reject the placeholder yourself before the first release is live: for a package with no live version, npm then unpublishes the whole package and refuses the name for 24 hours. `approve` and `./init.sh` remove it once a real version is live.
 
-**Rejecting a staged version.** Run `pnpm stage reject <stage-id>`. Delete the GitHub release with `gh release delete v1.2.0`, but keep the tag: it tells CI that this version number was already staged, so CI never stages it again with different contents. Then merge the fix with a new changeset. The next Version Packages PR moves on to the next version.
+   Within 30 minutes of your approval, the "staged, not live" note disappears from the GitHub release. After staging, CI starts `release-followup.yml`, which waits 30 minutes, checks npm, and starts itself again until the version is live, at most 12 times (6 hours). The wait comes from the `release-followup` environment's wait timer, which `init.sh` creates: a waiting job uses no runner and no Actions minutes, and each check takes a few seconds. Want it updated sooner, or after the 6 hours? Run `gh workflow run release.yml`.
+
+**Rejecting a staged version.** Run `pnpm stage reject <stage-id>`. Delete the GitHub release with `gh release delete v1.2.0`, but keep the tag: it tells CI that this version number was already staged, so CI never stages it again with different contents. With immutable releases on, GitHub never lets that tag name be reused anyway. Then merge the fix with a new changeset. The next Version Packages PR moves on to the next version.
 
 **A release run failed?** The run summary says why. `preflight` names the fix when `repository.url`, the workflow or the npm package does not match. An OIDC error in `publish` means npm does not trust the workflow for that package (a renamed repository or workflow, or an expired trust config). Run `./init.sh`, then **Re-run** the workflow. Missing tags and releases are created on the next run.
 
 Known limits:
 - A tag and a GitHub release exist from the moment CI stages a version, before anyone approves it. npm sends no approval event that CI could wait for.
+- Wait timers need a public repository or a paid GitHub plan. Without one, `init.sh` warns, and the note stays until the next push to `main` or `gh workflow run release.yml`.
 - In a workspace, when some planned versions already have tags and others do not, CI stages all of them and prints a warning.
 - A repository that is not public gets no provenance attestations.
 - npm drops a new trusted-publisher config that is not used within 2 days. `init.sh` uses it right away with the first release.
+- If npm unpublishes a package anyway, it refuses the name for 24 hours, and no version number gets around that. `./init.sh` and the release workflow say until when; after that, `./init.sh` creates the package again with the next placeholder number.
 
 ## Release scripts
 

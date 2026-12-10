@@ -8,7 +8,8 @@
 #
 # Usage: scripts/release.sh <command>
 #
-#   setup [--yes]  Maintainer, local, logged in to npm. For every public
+#   setup [--yes]  Maintainer, local, logged in to npm. Immutable GitHub
+#                  releases, then for every public
 #                  package: GitHub environment limited to main, npm package
 #                  (bootstrap stub if absent), stage-only trusted publisher,
 #                  2FA required for publishing. Idempotent. init.sh runs it.
@@ -18,6 +19,18 @@
 #                  planned version already has its git tag (it was staged once).
 #   sync           CI github job. Creates missing tags and GitHub releases for
 #                  versions that were staged in this run or are live on npm.
+#                  Writes pending=true to GITHUB_OUTPUT while a release still
+#                  says "staged, not live".
+#   approve        Maintainer, local. Approves the staged current version of
+#                  every package with 2FA (never a placeholder), then removes
+#                  the placeholder once a real version is live.
+#   registry       CI select job, no credentials. Fails with the fix when npm
+#                  unpublished a package, before changesets fails on it.
+#   followup       CI, after sync reported pending. Starts release-followup.yml,
+#                  which waits FOLLOWUP_WAIT minutes on its environment's wait
+#                  timer (no runner, no billed minutes), runs sync and calls
+#                  this again. Stops when nothing is pending or after
+#                  FOLLOWUP_MAX runs.
 #   packages       Prints "<dir> <name> <version>" (tab-separated) per public package.
 #   workflow       Prints "<workflow file> <environment>" (tab-separated) that
 #                  npm trusts.
@@ -30,9 +43,14 @@ set -uo pipefail
 readonly REGISTRY="https://registry.npmjs.org/"
 readonly NPM_MIN="11.15.0"          # first npm with `npm trust` and `npm stage`
 readonly NPM_PINNED="npm@11.21.3"
-readonly BOOTSTRAP_VERSION="0.0.0-bootstrap.0"
+readonly BOOTSTRAP_PREFIX="0.0.0-bootstrap."  # placeholder versions: 0.0.0-bootstrap.N
+readonly UNPUBLISH_BLOCK=86400                # npm blocks an unpublished name for 24 hours
 readonly STAGE_PERMISSION="createStagedPackage"
 readonly PUBLISH_PERMISSION="createPackage"
+readonly FOLLOWUP_WORKFLOW="release-followup.yml" # must match the file name
+readonly FOLLOWUP_ENV="release-followup"          # must match its `environment:`
+readonly FOLLOWUP_WAIT=30                         # minutes between checks
+readonly FOLLOWUP_MAX=12                          # checks per staged release (6 hours)
 readonly STAGED_MARKER="<!-- release.sh: staged, not live -->"
 
 NPM=(npm)
@@ -204,6 +222,31 @@ npm_versions() {
     return 1
 }
 
+# The public registry document, read without npm: for an unpublished package
+# it still has time.unpublished, where `npm view` only answers E404.
+registry_doc() {
+    curl -sS --max-time 20 "${REGISTRY}${1/\//%2f}" 2> /dev/null
+}
+
+# Prints the UTC time until which npm refuses the name, when npm unpublished
+# the whole package less than 24 hours ago. Prints nothing otherwise.
+unpublish_block_until() {
+    registry_doc "$1" | jq -r --argjson block "$UNPUBLISH_BLOCK" '
+        (.time.unpublished.time // empty) | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 + $block
+        | select(. > now) | todate' 2> /dev/null
+}
+
+# true when npm unpublished the whole package (it may be past the 24 hours).
+is_unpublished() {
+    registry_doc "$1" | jq -e '.time.unpublished.time != null and ((.versions // {}) | length) == 0' > /dev/null 2>&1
+}
+
+# Real versions: live versions other than npm's 0.0.0-stage stand-in and our
+# placeholders.
+real_versions() {
+    jq -c --arg b "$BOOTSTRAP_PREFIX" '[.[] | select(. != "0.0.0-stage" and (startswith($b) | not))]' <<< "$1"
+}
+
 is_live() { jq -e --arg v "$2" 'index($v) != null' <<< "$1" > /dev/null; }
 
 # Exit 0 the tag exists on GitHub, 1 it does not, 2 the check failed.
@@ -334,7 +377,7 @@ cmd_preflight() {
 # ==============================================================================
 cmd_sync() {
     local staged="${STAGED_PACKAGES:-}" dir name version tag versions rc live staged_now
-    local body notes file sha failures=0
+    local body notes file sha failures=0 pending=false
     [[ -n "$staged" ]] || staged='[]'
     file=$(mktemp)
 
@@ -384,6 +427,7 @@ cmd_sync() {
                     fail "Could not edit release ${tag}"; failures=$((failures + 1))
                 fi
             else
+                ! $live && grep -qxF "$STAGED_MARKER" <<< "$body" && pending=true
                 note "Release ${tag} is up to date"
             fi
             continue
@@ -408,14 +452,44 @@ cmd_sync() {
         local flags=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "$tag" --notes-file "$file")
         [[ "$version" == *-* ]] && flags+=(--prerelease)
         if gh release create "$tag" "${flags[@]}" > /dev/null; then
-            if $live; then ok "Created release ${tag}"; else ok "Created release ${tag} (staged, not live)"; fi
+            if $live; then ok "Created release ${tag}"; else ok "Created release ${tag} (staged, not live)"; pending=true; fi
         else
             fail "Could not create release ${tag}"; failures=$((failures + 1))
         fi
     done 3< <(packages)
 
     rm -f "$file"
+    [[ -n "${GITHUB_OUTPUT:-}" ]] && echo "pending=${pending}" >> "$GITHUB_OUTPUT"
     [[ $failures -eq 0 ]]
+}
+
+# FOLLOWUP_ATTEMPT is 0 from release.yml (which starts a chain only when it
+# staged something) and N from the Nth follow-up run. The wait timer is
+# checked first: without it every run would start the next one at once.
+cmd_followup() {
+    local attempt="${FOLLOWUP_ATTEMPT:-0}" staged="${STAGED_PACKAGES:-}" timer
+    [[ "$attempt" =~ ^[0-9]+$ ]] || { fail "FOLLOWUP_ATTEMPT must be a number, not '${attempt}'"; return 1; }
+    if [[ $attempt -eq 0 ]] && ! jq -e 'length > 0' <<< "${staged:-[]}" > /dev/null 2>&1; then
+        note "Nothing staged in this run, no follow-up"
+        return 0
+    fi
+    if [[ $attempt -ge $FOLLOWUP_MAX ]]; then
+        note "Still staged after ${FOLLOWUP_MAX} checks. After approving, run: gh workflow run release.yml"
+        summary "Still staged after ${FOLLOWUP_MAX} checks. After you approve it, run \`gh workflow run release.yml\` to update the release."
+        return 0
+    fi
+    timer=$(gh api "repos/${GITHUB_REPOSITORY}/environments/${FOLLOWUP_ENV}" \
+        --jq '[.protection_rules[]? | select(.type == "wait_timer") | .wait_timer] | max // 0' 2> /dev/null)
+    if ! [[ "$timer" =~ ^[0-9]+$ ]] || [[ $timer -lt 1 ]]; then
+        warn "Environment ${FOLLOWUP_ENV} has no wait timer, so no follow-up (run ./init.sh). After approving, run: gh workflow run release.yml"
+        return 0
+    fi
+    if gh workflow run "$FOLLOWUP_WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref main \
+            -f attempt="$((attempt + 1))" > /dev/null; then
+        ok "Checking again in ${timer} minutes (check $((attempt + 1)) of ${FOLLOWUP_MAX})"
+    else
+        warn "Could not start ${FOLLOWUP_WORKFLOW}. After approving, run: gh workflow run release.yml"
+    fi
 }
 
 # ==============================================================================
@@ -439,14 +513,33 @@ npm_login() {
     ok "npm: logged in as ${NPM_USER}"
 }
 
+# Once published, a release's tag cannot move or be deleted and its assets
+# cannot change, and GitHub attests it. Notes stay editable, so sync can still
+# remove the "staged, not live" note. A tag name of a deleted immutable release
+# can never be reused, which matches the rule that a staged version number is
+# spent. Not fatal: GitHub may refuse it (plan, permissions).
+ensure_immutable_releases() {
+    local repo="$1" path="repos/$1/immutable-releases"
+    if [[ "$(gh api "$path" --jq .enabled 2> /dev/null)" == true ]]; then
+        ok "Immutable releases: already on"
+    elif gh api -X PUT "$path" > /dev/null 2>&1; then
+        ok "Immutable releases: on (tags and assets locked once published)"
+    else
+        warn "Could not turn on immutable releases. Turn it on in Settings > General > Releases"
+    fi
+}
+
 # The trust config names this environment, and the environment admits only
 # main. A workflow edited on another branch can still mint an OIDC token, but
 # npm rejects it because the token has no matching environment claim.
+# Also used for the follow-up environment, with its wait timer in $3.
 ensure_environment() {
-    local repo="$1" path
-    path="repos/${repo}/environments/${WORKFLOW_ENV}"
-    if ! gh api -X PUT "$path" --input - > /dev/null <<< '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'; then
-        fail "Could not configure GitHub environment ${WORKFLOW_ENV}"
+    local repo="$1" env="$2" settings="${3:-}" path
+    [[ -n "$settings" ]] || settings='{}'
+    path="repos/${repo}/environments/${env}"
+    if ! jq -c '. + {deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' <<< "$settings" \
+            | gh api -X PUT "$path" --input - > /dev/null; then
+        fail "Could not configure GitHub environment ${env}"
         return 1
     fi
     # Reconcile the policy list to exactly the branch main: any other branch
@@ -454,21 +547,21 @@ ensure_environment() {
     local policies id name type has_main=false
     if ! policies=$(gh api "${path}/deployment-branch-policies" \
             --jq '.branch_policies[] | [.id, .name, .type] | @tsv'); then
-        fail "Could not read the deployment policies of ${WORKFLOW_ENV}"
+        fail "Could not read the deployment policies of ${env}"
         return 1
     fi
     while IFS=$'\t' read -r -u 3 id name type; do
         [[ -n "$id" ]] || continue
         if [[ "$name" == main && "$type" == branch ]]; then has_main=true; continue; fi
         gh api -X DELETE "${path}/deployment-branch-policies/${id}" > /dev/null \
-            || { fail "Could not remove deployment policy ${type} ${name} from ${WORKFLOW_ENV}"; return 1; }
-        note "Removed deployment policy ${type} ${name} from ${WORKFLOW_ENV}"
+            || { fail "Could not remove deployment policy ${type} ${name} from ${env}"; return 1; }
+        note "Removed deployment policy ${type} ${name} from ${env}"
     done 3<<< "$policies"
     if ! $has_main; then
         gh api -X POST "${path}/deployment-branch-policies" -f name=main -f type=branch > /dev/null \
-            || { fail "Could not limit ${WORKFLOW_ENV} to main"; return 1; }
+            || { fail "Could not limit ${env} to main"; return 1; }
     fi
-    ok "GitHub environment ${WORKFLOW_ENV}: deployments from main only"
+    ok "GitHub environment ${env}: deployments from main only"
 }
 
 # absent | ours | taken | error. Only E404 means absent: a network or auth
@@ -495,31 +588,135 @@ package_state() {
 # makes npm create the package (public placeholder 0.0.0-stage). The stub is
 # rejected right away, so the staging queue holds only real releases.
 bootstrap_package() {
-    local repo="$1" name="$2" tmp id rc
-    note "${name} is not on npm yet. Staging a placeholder makes npm create it. No code is published."
+    local repo="$1" name="$2" tmp version until n attempt staged=false
+    until=$(unpublish_block_until "$name")
+    if [[ -n "$until" ]]; then
+        fail "npm unpublished ${name} and refuses the name until ${until} (npm's 24-hour rule). Re-run ./init.sh after that."
+        return 1
+    fi
+    n=$(next_bootstrap_number "$name")
+    note "${name} is not on npm yet. Staging a placeholder (${BOOTSTRAP_PREFIX}${n}) makes npm create it. No code is published."
     ask "Create ${name} on npm now?"
-    rc=$?
+    local rc=$?
     if [[ $rc -ne 0 ]]; then
         [[ $rc -eq 1 ]] && fail "Skipped ${name}: CI cannot stage it until it exists on npm"
         return 1
     fi
+    # npm may refuse a placeholder number it saw before without saying so
+    # anywhere we can read: on a refusal, try the next number.
     tmp=$(mktemp -d)
-    jq -n --arg n "$name" --arg v "$BOOTSTRAP_VERSION" --arg r "git+https://github.com/${repo}.git" \
-        '{name: $n, version: $v, description: "Reserved. Releases come from GitHub Actions.",
-          repository: {type: "git", url: $r}}' > "$tmp/package.json"
-    if ! (cd "$tmp" && "${NPM[@]}" stage publish --tag bootstrap --access public --registry="$REGISTRY"); then
-        rm -rf "$tmp"
-        fail "Could not create ${name} on npm"
+    for attempt in 1 2 3; do
+        version="${BOOTSTRAP_PREFIX}${n}"
+        jq -n --arg n "$name" --arg v "$version" --arg r "git+https://github.com/${repo}.git" \
+            '{name: $n, version: $v, description: "Reserved. Releases come from GitHub Actions.",
+              repository: {type: "git", url: $r}}' > "$tmp/package.json"
+        if (cd "$tmp" && "${NPM[@]}" stage publish --tag bootstrap --access public --registry="$REGISTRY"); then
+            staged=true
+            break
+        fi
+        until=$(unpublish_block_until "$name")
+        if [[ -n "$until" ]]; then
+            rm -rf "$tmp"
+            fail "npm refuses ${name} until ${until}: it was unpublished less than 24 hours ago. Re-run ./init.sh after that."
+            return 1
+        fi
+        n=$((n + 1))
+        [[ $attempt -lt 3 ]] && note "npm refused ${version}. Trying ${BOOTSTRAP_PREFIX}${n}."
+    done
+    rm -rf "$tmp"
+    if ! $staged; then
+        fail "Could not create ${name} on npm (tried 3 placeholder versions)"
         return 1
     fi
-    rm -rf "$tmp"
-    id=$("${NPM[@]}" stage list "$name" --json --registry="$REGISTRY" 2> /dev/null \
-        | jq -r --arg v "$BOOTSTRAP_VERSION" '.[] | select(.version == $v) | .id' | head -1)
-    if [[ -n "$id" ]] && "${NPM[@]}" stage reject "$id" --registry="$REGISTRY" > /dev/null; then
-        ok "npm package ${name} created (placeholder only)"
-    else
-        warn "${name} created. Reject the bootstrap stub later: npm stage list ${name}"
+    # The staged placeholder is what keeps a new package on npm: rejecting it
+    # before a real version is live unpublishes the package and blocks the
+    # name for 24 hours. `approve` and later setup runs remove it.
+    ok "npm package ${name} created (placeholder ${version}, staged, no code)"
+    note "Leave the placeholder staged. It is removed after the first release is live."
+}
+
+# The N for the next 0.0.0-bootstrap.N. npm keeps no public record of a
+# rejected placeholder, so the registry cannot list the numbers used before.
+# What it does keep: time.unpublished when the package was deleted, which
+# means at least one earlier life (and placeholder). Start past that, and past
+# every placeholder number npm does list.
+next_bootstrap_number() {
+    local name="$1" doc max lives
+    doc=$(registry_doc "$name")
+    max=$({ jq -r '(.time // {}) | (keys[]?, .unpublished.versions[]?)' <<< "$doc"
+            "${NPM[@]}" stage list "$name" --json --registry="$REGISTRY" | jq -r '.[]?.version'
+          } 2> /dev/null | sed -n "s/^${BOOTSTRAP_PREFIX//./\\.}\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
+    lives=0
+    jq -e '.time.unpublished.time != null' <<< "$doc" > /dev/null 2>&1 && lives=1
+    max=$(( ${max:--1} + 1 ))
+    echo $(( max > lives ? max : lives ))
+}
+
+# Rejects staged placeholders, but only once a real version is live: before
+# that, rejecting the placeholder unpublishes the package.
+cleanup_bootstrap() {
+    local name="$1" versions ids id
+    versions=$(npm_versions "$name") || return 0
+    if [[ "$(real_versions "$versions")" == "[]" ]]; then
+        note "${name}: placeholder stays staged until the first release is live"
+        return 0
     fi
+    ids=$("${NPM[@]}" stage list "$name" --json --registry="$REGISTRY" 2> /dev/null \
+        | jq -r --arg b "$BOOTSTRAP_PREFIX" '.[]? | select(.version | startswith($b)) | .id')
+    for id in $ids; do
+        ask "Remove the ${name} placeholder from npm's staging area (stage ${id})?" || continue
+        # No redirection: npm asks for 2FA in the browser only on a terminal.
+        if "${NPM[@]}" stage reject "$id" --registry="$REGISTRY"; then
+            ok "${name}: placeholder removed"
+        else
+            warn "${name}: could not remove the placeholder. Later: npm stage reject ${id}"
+        fi
+    done
+}
+
+# Approves exactly the staged version that package.json has on main, so a
+# placeholder is never approved by mistake, then removes the placeholder.
+cmd_approve() {
+    local dir name version ids id failed=0
+    [[ "${1:-}" == "--yes" ]] && ASSUME_YES=true
+    npm_login || return 1
+    while IFS=$'\t' read -r -u 3 dir name version; do
+        [[ -n "$name" ]] || continue
+        ids=$("${NPM[@]}" stage list "$name" --json --registry="$REGISTRY" 2> /dev/null \
+            | jq -r --arg v "$version" '.[]? | select(.version == $v) | .id')
+        if [[ -z "$ids" ]]; then
+            note "${name}@${version}: nothing staged"
+        fi
+        for id in $ids; do
+            if "${NPM[@]}" stage approve "$id" --registry="$REGISTRY"; then
+                ok "${name}@${version} is live"
+            else
+                fail "Could not approve ${name}@${version} (stage ${id})"; failed=$((failed + 1))
+            fi
+        done
+        cleanup_bootstrap "$name"
+    done 3< <(packages)
+    [[ $failed -eq 0 ]]
+}
+
+# CI, before changesets reads the registry: an unpublished package makes
+# `changeset` fail with ERR_PNPM_UNPUBLISHED_PKG and no hint at the fix.
+cmd_registry() {
+    local dir name version until failed=0
+    while IFS=$'\t' read -r -u 3 dir name version; do
+        [[ -n "$name" ]] || continue
+        is_unpublished "$name" || continue
+        until=$(unpublish_block_until "$name")
+        if [[ -n "$until" ]]; then
+            fail "npm unpublished ${name}. npm refuses the name until ${until}; after that, run ./init.sh locally, then re-run this workflow."
+            summary "- npm unpublished \`${name}\` and refuses the name until ${until}. After that, run \`./init.sh\` locally and re-run this workflow."
+        else
+            fail "npm unpublished ${name}. Run ./init.sh locally to create it again, then re-run this workflow."
+            summary "- npm unpublished \`${name}\`. Run \`./init.sh\` locally to create it again, then re-run this workflow."
+        fi
+        failed=$((failed + 1))
+    done 3< <(packages)
+    [[ $failed -eq 0 ]]
 }
 
 # Stage-only trust between the package and this repo's workflow and
@@ -560,7 +757,7 @@ ensure_trust() {
 
 # With OIDC in place no token needs to publish: require 2FA, disallow tokens.
 harden_package() {
-    if "${NPM[@]}" access set mfa=publish "$1" --registry="$REGISTRY" > /dev/null 2>&1; then
+    if "${NPM[@]}" access set mfa=publish "$1" --registry="$REGISTRY"; then
         ok "$1: publishing requires 2FA, tokens disallowed"
     else
         warn "$1: set it on npmjs.com > $1 > Settings > Publishing access"
@@ -572,7 +769,10 @@ cmd_setup() {
     [[ "${1:-}" == "--yes" ]] && ASSUME_YES=true
     detect_workflow || return 1
     repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner) || { fail "Could not read the GitHub repository"; return 1; }
-    ensure_environment "$repo" || return 1
+    ensure_immutable_releases "$repo"
+    ensure_environment "$repo" "$WORKFLOW_ENV" || return 1
+    ensure_environment "$repo" "$FOLLOWUP_ENV" "{\"wait_timer\":${FOLLOWUP_WAIT}}" \
+        || warn "No ${FOLLOWUP_ENV} environment (wait timers need a public repo or a paid plan): releases still say \"staged\" until the next push to main or \`gh workflow run release.yml\`"
     npm_login || return 1
 
     while IFS=$'\t' read -r -u 3 dir name version; do
@@ -594,6 +794,7 @@ cmd_setup() {
         esac
         ensure_trust "$repo" "$name" || { failed=$((failed + 1)); continue; }
         harden_package "$name"
+        cleanup_bootstrap "$name"
     done 3< <(packages)
 
     [[ $count -gt 0 ]] || warn "No public packages found (every package.json is private)"
@@ -609,9 +810,12 @@ main() {
         preflight) cmd_preflight ;;
         guard) cmd_guard ;;
         sync) cmd_sync ;;
+        approve) cmd_approve "$@" ;;
+        registry) cmd_registry ;;
+        followup) cmd_followup ;;
         packages) packages ;;
         workflow) detect_workflow && printf '%s\t%s\n' "$WORKFLOW_FILE" "$WORKFLOW_ENV" ;;
-        *) echo "usage: scripts/release.sh setup [--yes]|preflight|guard|sync|packages|workflow" >&2; exit 2 ;;
+        *) echo "usage: scripts/release.sh setup [--yes]|approve [--yes]|preflight|guard|registry|sync|followup|packages|workflow" >&2; exit 2 ;;
     esac
 }
 

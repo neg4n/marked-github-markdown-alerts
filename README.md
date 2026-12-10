@@ -315,7 +315,14 @@ Nothing is styled by default. A small stylesheet to start from:
 
 ## License
 
-The MIT License
+<!-- promat:spec:license legal
+config|license=MIT|holder="Igor Klepacki, trading as Enfour Digital"|since=2025
+-->
+<!-- promat:begin:license legal -->
+
+Released under the [MIT](LICENSE) license. Copyright © 2025–2026 Igor Klepacki, trading as Enfour Digital.
+
+<!-- promat:end:license legal -->
 
 [marked]: https://github.com/markedjs/marked
 [remark-plugin]: https://github.com/neg4n/remark-github-markdown-alerts

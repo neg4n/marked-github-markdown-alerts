@@ -1,15 +1,15 @@
-# marked-github-markdown-alerts
+# marked-github-markdown-badges
 
 <!-- promat:spec:badges top
 config|style=flat-square
-npm-downloads|package=marked-github-markdown-alerts|period=year
+npm-downloads|package=marked-github-markdown-badges|period=year
 github-license|repository=neg4n/marked-github-markdown-alerts
 coverage|repository=neg4n/marked-github-markdown-alerts
-static|label=dependencies|message=0|href="https://www.npmjs.com/package/marked-github-markdown-alerts?activeTab=dependencies"
+static|label=dependencies|message=0|href="https://www.npmjs.com/package/marked-github-markdown-badges?activeTab=dependencies"
 -->
 <!-- promat:begin:badges top -->
 
-<a href="https://www.npmjs.com/package/marked-github-markdown-alerts"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/npm/dy/marked-github-markdown-alerts?style=flat-square&color=f5f5f5&labelColor=e5e5e5" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/npm/dy/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505" /><img alt="Yearly npm downloads for the marked-github-markdown-alerts library" src="https://img.shields.io/npm/dy/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505" /></picture></a> <a href="https://github.com/neg4n/marked-github-markdown-alerts/blob/HEAD/LICENSE"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=license&logo=github&logoColor=111111" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505&label=license&logo=github&logoColor=f5f5f5" /><img alt="License information for neg4n/marked-github-markdown-alerts" src="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505&label=license&logo=github&logoColor=f5f5f5" /></picture></a> <a href="https://github.com/neg4n/marked-github-markdown-alerts/blob/badges/coverage.json"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/dynamic/json?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/dynamic/json?style=flat-square&color=111111&labelColor=050505&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /><img alt="Test coverage for neg4n/marked-github-markdown-alerts" src="https://img.shields.io/badge/dynamic/json?style=flat-square&color=111111&labelColor=050505&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /></picture></a> <a href="https://www.npmjs.com/package/marked-github-markdown-alerts?activeTab=dependencies"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=dependencies&message=0" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=111111&labelColor=050505&label=dependencies&message=0" /><img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=111111&labelColor=050505&label=dependencies&message=0" /></picture></a>
+<a href="https://www.npmjs.com/package/marked-github-markdown-badges"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/npm/dy/marked-github-markdown-badges?style=flat-square&color=f5f5f5&labelColor=e5e5e5" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/npm/dy/marked-github-markdown-badges?style=flat-square&color=111111&labelColor=050505" /><img alt="Yearly npm downloads for the marked-github-markdown-badges library" src="https://img.shields.io/npm/dy/marked-github-markdown-badges?style=flat-square&color=111111&labelColor=050505" /></picture></a> <a href="https://github.com/neg4n/marked-github-markdown-alerts/blob/HEAD/LICENSE"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=license&logo=github&logoColor=111111" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505&label=license&logo=github&logoColor=f5f5f5" /><img alt="License information for neg4n/marked-github-markdown-alerts" src="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505&label=license&logo=github&logoColor=f5f5f5" /></picture></a> <a href="https://github.com/neg4n/marked-github-markdown-alerts/blob/badges/coverage.json"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/dynamic/json?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/dynamic/json?style=flat-square&color=111111&labelColor=050505&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /><img alt="Test coverage for neg4n/marked-github-markdown-alerts" src="https://img.shields.io/badge/dynamic/json?style=flat-square&color=111111&labelColor=050505&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /></picture></a> <a href="https://www.npmjs.com/package/marked-github-markdown-badges?activeTab=dependencies"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=dependencies&message=0" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=111111&labelColor=050505&label=dependencies&message=0" /><img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=111111&labelColor=050505&label=dependencies&message=0" /></picture></a>
 
 <!-- promat:end:badges top -->
 
@@ -39,22 +39,22 @@ config|from=package.json
 <!-- promat:begin:install install -->
 
 ```sh
-npm install marked-github-markdown-alerts
+npm install marked-github-markdown-badges
 ```
 
 <details>
 <summary>pnpm, yarn, bun</summary>
 
 ```sh
-pnpm add marked-github-markdown-alerts
+pnpm add marked-github-markdown-badges
 ```
 
 ```sh
-yarn add marked-github-markdown-alerts
+yarn add marked-github-markdown-badges
 ```
 
 ```sh
-bun add marked-github-markdown-alerts
+bun add marked-github-markdown-badges
 ```
 
 </details>
@@ -69,7 +69,7 @@ bun add marked-github-markdown-alerts
 
 ```ts
 import { Marked } from 'marked'
-import { markedGitHubAlerts } from 'marked-github-markdown-alerts'
+import { markedGitHubAlerts } from 'marked-github-markdown-badges'
 
 const marked = new Marked().use(markedGitHubAlerts())
 
@@ -88,7 +88,7 @@ console.log(marked.parse(markdown))
 
 ```ts
 import { marked } from 'marked'
-import { markedGitHubAlerts } from 'marked-github-markdown-alerts'
+import { markedGitHubAlerts } from 'marked-github-markdown-badges'
 
 marked.use(markedGitHubAlerts())
 
@@ -99,7 +99,7 @@ The extension also works with `async: true`, `breaks: true` and the rest of mark
 
 ```ts
 import { Marked } from 'marked'
-import { markedGitHubAlerts } from 'marked-github-markdown-alerts'
+import { markedGitHubAlerts } from 'marked-github-markdown-badges'
 
 const marked = new Marked({ async: true, breaks: true }).use(markedGitHubAlerts())
 
@@ -112,7 +112,7 @@ marked runs `walkTokens` only inside `parse()`, so `marked.parser(marked.lexer(m
 
 ```ts
 import { marked } from 'marked'
-import { markedGitHubAlerts } from 'marked-github-markdown-alerts'
+import { markedGitHubAlerts } from 'marked-github-markdown-badges'
 
 marked.use(markedGitHubAlerts())
 
@@ -129,7 +129,7 @@ console.log(marked.parser(tokens))
 
 ```ts
 import { Marked } from 'marked'
-import { markedGitHubAlerts } from 'marked-github-markdown-alerts'
+import { markedGitHubAlerts } from 'marked-github-markdown-badges'
 
 const noteIcon = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
   <path fill="currentColor" d="M8 16A8 8 0 1 1 8 0a8 8 0 0 1 0 16zM8.93 6.588l-2.29.287-.082.38.45.083c.294.07.352.176.288.469l-.738 3.468c-.194.897.105 1.319.808 1.319.545 0 1.178-.252 1.465-.598l.088-.416c-.2.176-.492.246-.686.246-.275 0-.375-.193-.304-.533L8.93 6.588zM9 4.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/>
@@ -197,7 +197,7 @@ Applied to all alert types unless overridden:
 
 ```ts
 import { Marked } from 'marked'
-import { markedGitHubAlerts, type MarkedGitHubAlertsOptions } from 'marked-github-markdown-alerts'
+import { markedGitHubAlerts, type MarkedGitHubAlertsOptions } from 'marked-github-markdown-badges'
 
 const options: MarkedGitHubAlertsOptions = {
   defaultConfig: {
@@ -233,7 +233,7 @@ Override settings for individual alert types:
 
 ```ts
 import { Marked } from 'marked'
-import { markedGitHubAlerts, type MarkedGitHubAlertsOptions } from 'marked-github-markdown-alerts'
+import { markedGitHubAlerts, type MarkedGitHubAlertsOptions } from 'marked-github-markdown-badges'
 
 const options: MarkedGitHubAlertsOptions = {
   alerts: {

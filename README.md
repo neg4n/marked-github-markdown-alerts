@@ -1,5 +1,18 @@
 # marked-github-markdown-alerts
 
+<!-- promat:spec:badges top
+config|style=flat-square
+npm-downloads|package=marked-github-markdown-alerts|period=year
+github-license|repository=neg4n/marked-github-markdown-alerts
+coverage|repository=neg4n/marked-github-markdown-alerts
+static|label=dependencies|message=0|href="https://www.npmjs.com/package/marked-github-markdown-alerts?activeTab=dependencies"
+-->
+<!-- promat:begin:badges top -->
+
+<a href="https://www.npmjs.com/package/marked-github-markdown-alerts"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/npm/dy/marked-github-markdown-alerts?style=flat-square&color=f5f5f5&labelColor=e5e5e5" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/npm/dy/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505" /><img alt="Yearly npm downloads for the marked-github-markdown-alerts library" src="https://img.shields.io/npm/dy/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505" /></picture></a> <a href="https://github.com/neg4n/marked-github-markdown-alerts/blob/HEAD/LICENSE"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=license&logo=github&logoColor=111111" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505&label=license&logo=github&logoColor=f5f5f5" /><img alt="License information for neg4n/marked-github-markdown-alerts" src="https://img.shields.io/github/license/neg4n/marked-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505&label=license&logo=github&logoColor=f5f5f5" /></picture></a> <a href="https://github.com/neg4n/marked-github-markdown-alerts/blob/badges/coverage.json"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/dynamic/json?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/dynamic/json?style=flat-square&color=111111&labelColor=050505&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /><img alt="Test coverage for neg4n/marked-github-markdown-alerts" src="https://img.shields.io/badge/dynamic/json?style=flat-square&color=111111&labelColor=050505&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fmarked-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /></picture></a> <a href="https://www.npmjs.com/package/marked-github-markdown-alerts?activeTab=dependencies"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=dependencies&message=0" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=111111&labelColor=050505&label=dependencies&message=0" /><img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-111111?style=flat-square&color=111111&labelColor=050505&label=dependencies&message=0" /></picture></a>
+
+<!-- promat:end:badges top -->
+
 Transform GitHub-style markdown alerts into HTML with [marked][marked]
 
 > **Why this package over [marked-alert][alternative]?**  
@@ -20,15 +33,35 @@ Transform GitHub-style markdown alerts into HTML with [marked][marked]
 
 ## Installation
 
+<!-- promat:spec:install install
+config|from=package.json
+-->
+<!-- promat:begin:install install -->
+
 ```sh
-npm i marked marked-github-markdown-alerts
-# or
-yarn add marked marked-github-markdown-alerts
-# or
-pnpm add marked marked-github-markdown-alerts
-# or
-bun add marked marked-github-markdown-alerts
+npm install marked-github-markdown-alerts
 ```
+
+<details>
+<summary>pnpm, yarn, bun</summary>
+
+```sh
+pnpm add marked-github-markdown-alerts
+```
+
+```sh
+yarn add marked-github-markdown-alerts
+```
+
+```sh
+bun add marked-github-markdown-alerts
+```
+
+</details>
+
+<!-- promat:end:install install -->
+
+`marked` is a peer dependency (versions 6 to 18). Install it too if your project does not have it yet.
 
 ## Usage
 
@@ -312,6 +345,17 @@ Nothing is styled by default. A small stylesheet to start from:
 .markdown-alert-warning { --alert-color: #9a6700; }
 .markdown-alert-caution { --alert-color: #d1242f; }
 ```
+
+## Contributors
+
+<!-- promat:spec:contributors people
+config|repository=neg4n/marked-github-markdown-alerts
+-->
+<!-- promat:begin:contributors people -->
+
+[![Contributors to neg4n/marked-github-markdown-alerts](https://contrib.rocks/image?repo=neg4n%2Fmarked-github-markdown-alerts)](https://github.com/neg4n/marked-github-markdown-alerts/graphs/contributors)
+
+<!-- promat:end:contributors people -->
 
 ## License
 

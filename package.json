@@ -1,5 +1,5 @@
 {
-  "name": "marked-github-markdown-badges",
+  "name": "marked-github-markdown-alerts",
   "version": "1.0.0",
   "description": "A marked extension that turns GitHub Markdown alerts syntax into HTML",
   "type": "module",
